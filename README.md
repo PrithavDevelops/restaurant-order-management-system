@@ -176,27 +176,28 @@ This project is created for educational purposes. Feel free to use and modify fo
 
 👨‍💻 Authors
 
-Prithav JHa
+Prithav Jha
 
     Symbol No: 812830
     Class: Grade XII - D2
-    School: Kathmandu Model Secondary School, Bagbazar, kathmandu
+    School: Kathmandu Model Secondary School, Bagbazar, Kathmandu
 
 🙏 Acknowledgments
 
-    Computer Science Department for project guidance
-    National Examination Board (NEB) for curriculum framework
-    My parents for supervision and support
+    Computer Science Department for project guidance.
+    National Examination Board (NEB) for curriculum framework.
+    My parents for supervision and support.
 
 📞 Contact
 
 For questions or suggestions, please reach out:
 
-    Email: prith4v@proton.me
+    Email: prithav.develops@gmail.com
     GitHub: @PrithavDevelops
 
 Project Status: ✅ Completed and Submitted
 
 Submission Date: Poush 04, 2082 (Nepali Calendar - Bikram Sambat)
 
-Made with ❤️ for Grade XII Computer Science Project
+Made with ❤️ for Grade XII Computer Science Project.
+

@@ -1,12 +1,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
-// File paths
-#define MENU_FILE "menu.txt"
-#define ORDER_FILE "orders.txt"
-#define TEMP_FILE "temp.txt"
+// File paths (the folder is chosen at startup by setDataFolder)
+char MENU_FILE[30];
+char ORDER_FILE[30];
+char TEMP_FILE[30];
 
 // Structure definitions
 struct MenuItem {
@@ -62,13 +63,20 @@ void displayOrder(struct Order order);
 void pressEnterToContinue();
 void clearScreen();
 int generateOrderID();
+void setDataFolder();
 void initializeMenuFile();
+int parseMenuLine(const char *line, struct MenuItem *item);
+int readMenuItem(FILE *fp, struct MenuItem *item);
+void readText(const char *prompt, char *text, int size);
 
 // Global variables
 struct Order currentOrder;
 
 int main() {
   int choice;
+
+  // Find the data folder before any file is opened
+  setDataFolder();
 
   // Initialize menu file if it doesn't exist
   initializeMenuFile();
@@ -299,9 +307,7 @@ void addMenuItem() {
     printf("-------------------------------------------------------------------"
            "-------------\n");
 
-    while (fscanf(fp_read, "%d|%49[^|]|%29[^|]|%f|%d\n", &item.item_id,
-                  item.item_name, item.category, &item.price,
-                  &item.available) != EOF) {
+    while (readMenuItem(fp_read, &item)) {
       printf("%-6d %-30s %-20s Rs. %-8.2f %-10s\n", item.item_id,
              item.item_name, item.category, item.price,
              item.available ? "Available" : "Not Available");
@@ -342,9 +348,7 @@ void addMenuItem() {
     FILE *check_fp = fopen(MENU_FILE, "r");
     if (check_fp) {
       struct MenuItem temp_item;
-      while (fscanf(check_fp, "%d|%49[^|]|%29[^|]|%f|%d\n", &temp_item.item_id,
-                    temp_item.item_name, temp_item.category, &temp_item.price,
-                    &temp_item.available) != EOF) {
+      while (readMenuItem(check_fp, &temp_item)) {
         if (temp_item.item_id == item.item_id) {
           id_exists = 1;
           printf(
@@ -357,13 +361,10 @@ void addMenuItem() {
     }
   } while (id_exists);
 
-  printf("Enter Item Name: ");
-  fgets(item.item_name, sizeof(item.item_name), stdin);
-  item.item_name[strcspn(item.item_name, "\n")] = '\0';
+  readText("Enter Item Name: ", item.item_name, sizeof(item.item_name));
 
-  printf("Enter Category (Appetizer/Main Course/Dessert/Beverage): ");
-  fgets(item.category, sizeof(item.category), stdin);
-  item.category[strcspn(item.category, "\n")] = '\0';
+  readText("Enter Category (Appetizer/Main Course/Dessert/Beverage): ",
+           item.category, sizeof(item.category));
 
   printf("Enter Price: Rs. ");
   scanf("%f", &item.price);
@@ -401,8 +402,7 @@ void viewMenu() {
   printf("---------------------------------------------------------------------"
          "-----------\n");
 
-  while (fscanf(fp, "%d|%49[^|]|%29[^|]|%f|%d\n", &item.item_id, item.item_name,
-                item.category, &item.price, &item.available) != EOF) {
+  while (readMenuItem(fp, &item)) {
     printf("%-6d %-30s %-20s Rs. %-8.2f %-10s\n", item.item_id, item.item_name,
            item.category, item.price,
            item.available ? "Available" : "Not Available");
@@ -440,9 +440,13 @@ void updateMenuItem() {
   }
 
   struct MenuItem item;
+  char line[200];
 
-  while (fscanf(fp, "%d|%49[^|]|%29[^|]|%f|%d\n", &item.item_id, item.item_name,
-                item.category, &item.price, &item.available) != EOF) {
+  while (fgets(line, sizeof(line), fp)) {
+    if (!parseMenuLine(line, &item)) {
+      fputs(line, temp); // Keep damaged lines as they are
+      continue;
+    }
 
     if (item.item_id == id) {
       found = 1;
@@ -465,14 +469,11 @@ void updateMenuItem() {
 
       switch (choice) {
       case 1:
-        printf("Enter new name: ");
-        fgets(item.item_name, sizeof(item.item_name), stdin);
-        item.item_name[strcspn(item.item_name, "\n")] = '\0';
+        readText("Enter new name: ", item.item_name, sizeof(item.item_name));
         break;
       case 2:
-        printf("Enter new category: ");
-        fgets(item.category, sizeof(item.category), stdin);
-        item.category[strcspn(item.category, "\n")] = '\0';
+        readText("Enter new category: ", item.category,
+                 sizeof(item.category));
         break;
       case 3:
         printf("Enter new price: Rs. ");
@@ -483,13 +484,10 @@ void updateMenuItem() {
         scanf("%d", &item.available);
         break;
       case 5:
-        printf("Enter new name: ");
-        fgets(item.item_name, sizeof(item.item_name), stdin);
-        item.item_name[strcspn(item.item_name, "\n")] = '\0';
+        readText("Enter new name: ", item.item_name, sizeof(item.item_name));
 
-        printf("Enter new category: ");
-        fgets(item.category, sizeof(item.category), stdin);
-        item.category[strcspn(item.category, "\n")] = '\0';
+        readText("Enter new category: ", item.category,
+                 sizeof(item.category));
 
         printf("Enter new price: Rs. ");
         scanf("%f", &item.price);
@@ -544,9 +542,13 @@ void deleteMenuItem() {
   }
 
   struct MenuItem item;
+  char line[200];
 
-  while (fscanf(fp, "%d|%49[^|]|%29[^|]|%f|%d\n", &item.item_id, item.item_name,
-                item.category, &item.price, &item.available) != EOF) {
+  while (fgets(line, sizeof(line), fp)) {
+    if (!parseMenuLine(line, &item)) {
+      fputs(line, temp); // Keep damaged lines as they are
+      continue;
+    }
 
     if (item.item_id == id) {
       found = 1;
@@ -643,9 +645,7 @@ void placeOrder() {
     struct MenuItem item;
     int found = 0;
 
-    while (fscanf(fp, "%d|%49[^|]|%29[^|]|%f|%d\n", &item.item_id,
-                  item.item_name, item.category, &item.price,
-                  &item.available) != EOF) {
+    while (readMenuItem(fp, &item)) {
 
       if (item.item_id == item_id && item.available == 1) {
         found = 1;
@@ -738,8 +738,7 @@ void viewCustomerMenu() {
   printf("---------------------------------------------------------------------"
          "-----------\n");
 
-  while (fscanf(fp, "%d|%49[^|]|%29[^|]|%f|%d\n", &item.item_id, item.item_name,
-                item.category, &item.price, &item.available) != EOF) {
+  while (readMenuItem(fp, &item)) {
     if (item.available == 1) {
       printf("%-6d %-35s %-20s Rs. %.2f\n", item.item_id, item.item_name,
              item.category, item.price);
@@ -817,8 +816,7 @@ void viewMenuByCategory() {
 
   rewind(fp);
 
-  while (fscanf(fp, "%d|%49[^|]|%29[^|]|%f|%d\n", &item.item_id, item.item_name,
-                item.category, &item.price, &item.available) != EOF) {
+  while (readMenuItem(fp, &item)) {
     if (item.available == 1 && strcmp(item.category, selected_category) == 0) {
       printf("%-6d %-35s %-20s Rs. %.2f\n", item.item_id, item.item_name,
              item.category, item.price);
@@ -875,7 +873,7 @@ void generateSalesReport() {
 
   // Read all orders
   while (fgets(line, sizeof(line), fp)) {
-    if (sscanf(line, "%d|%49[^|]|%39[^|]|%d|%f|%19[^\n]", &order.order_id,
+    if (sscanf(line, "%d|%49[^|]|%39[^|]|%d|%f|%19[^\r\n]", &order.order_id,
                order.customer_name, order.date, &order.item_count,
                &order.total_amount, order.status) == 6) {
 
@@ -1021,7 +1019,7 @@ void viewAllOrders() {
   int order_count = 0;
 
   while (fgets(line, sizeof(line), fp)) {
-    if (sscanf(line, "%d|%49[^|]|%39[^|]|%d|%f|%19[^\n]", &order.order_id,
+    if (sscanf(line, "%d|%49[^|]|%39[^|]|%d|%f|%19[^\r\n]", &order.order_id,
                order.customer_name, order.date, &order.item_count,
                &order.total_amount, order.status) == 6) {
 
@@ -1094,7 +1092,7 @@ void viewOrdersByStatus() {
          "===========\n");
 
   while (fgets(line, sizeof(line), fp)) {
-    if (sscanf(line, "%d|%49[^|]|%39[^|]|%d|%f|%19[^\n]", &order.order_id,
+    if (sscanf(line, "%d|%49[^|]|%39[^|]|%d|%f|%19[^\r\n]", &order.order_id,
                order.customer_name, order.date, &order.item_count,
                &order.total_amount, order.status) == 6) {
 
@@ -1182,7 +1180,7 @@ void updateOrderStatus() {
   char line[200];
 
   while (fgets(line, sizeof(line), fp)) {
-    if (sscanf(line, "%d|%49[^|]|%39[^|]|%d|%f|%19[^\n]", &order.order_id,
+    if (sscanf(line, "%d|%49[^|]|%39[^|]|%d|%f|%19[^\r\n]", &order.order_id,
                order.customer_name, order.date, &order.item_count,
                &order.total_amount, order.status) == 6) {
 
@@ -1224,16 +1222,7 @@ void updateOrderStatus() {
 
         int choice;
         if (scanf("%d", &choice) != 1) {
-          while (getchar() != '\n')
-            ;
-          printf("\n✗ Invalid input!\n");
-          fprintf(temp, "%s", line);
-          // Copy remaining item lines that were already read
-          for (int i = 0; i < order.item_count; i++) {
-            fprintf(temp, "%s", item_lines[i]);
-          }
-          found = 1; // Mark as found to avoid "not found" message
-          break;
+          choice = 0; // Not a number: handled as an invalid choice below
         }
         while (getchar() != '\n')
           ;
@@ -1263,19 +1252,15 @@ void updateOrderStatus() {
           fprintf(temp, "%s", item_lines[i]);
         }
 
-        printf("\n✓ Order status updated to: %s\n", new_status);
+        if (choice >= 1 && choice <= 3) {
+          printf("\n✓ Order status updated to: %s\n", new_status);
+        }
       } else {
-        // Write unchanged order
-        fprintf(temp, "%s", line);
-      }
-
-      // Copy item lines
-      for (int i = 0; i < order.item_count; i++) {
-        fgets(line, sizeof(line), fp);
+        // Write unchanged order (its item lines are copied below)
         fprintf(temp, "%s", line);
       }
     } else {
-      // Write any other lines as-is
+      // Write item lines and any other lines as-is
       fprintf(temp, "%s", line);
     }
   }
@@ -1355,6 +1340,24 @@ int generateOrderID() {
   return max_id + 1;
 }
 
+// ==================== SET DATA FOLDER ====================
+// Uses data/ when run from the project folder, or ../data/ when run from src/
+// (as Dev C++ does). Without a data folder, files go in the current folder.
+void setDataFolder() {
+  const char *folder = "";
+  struct stat info;
+
+  if (stat("data", &info) == 0 && (info.st_mode & S_IFDIR)) {
+    folder = "data/";
+  } else if (stat("../data", &info) == 0 && (info.st_mode & S_IFDIR)) {
+    folder = "../data/";
+  }
+
+  sprintf(MENU_FILE, "%smenu.txt", folder);
+  sprintf(ORDER_FILE, "%sorders.txt", folder);
+  sprintf(TEMP_FILE, "%stemp.txt", folder);
+}
+
 // ==================== INITIALIZE MENU FILE ====================
 void initializeMenuFile() {
   FILE *fp = fopen(MENU_FILE, "r");
@@ -1383,7 +1386,56 @@ void initializeMenuFile() {
   fclose(fp);
 }
 
+// ==================== MENU FILE READING ====================
+// Returns 1 if the line holds a complete menu item, 0 otherwise
+int parseMenuLine(const char *line, struct MenuItem *item) {
+  return sscanf(line, "%d|%49[^|]|%29[^|]|%f|%d", &item->item_id,
+                item->item_name, item->category, &item->price,
+                &item->available) == 5;
+}
+
+// Reads the next valid menu item, skipping damaged lines.
+// Returns 0 at the end of the file.
+int readMenuItem(FILE *fp, struct MenuItem *item) {
+  char line[200];
+
+  while (fgets(line, sizeof(line), fp)) {
+    if (parseMenuLine(line, item)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 // ==================== UTILITY FUNCTIONS ====================
+// Asks until the text is not blank and has no '|', which separates the fields
+// in the data files
+void readText(const char *prompt, char *text, int size) {
+  while (1) {
+    printf("%s", prompt);
+    if (!fgets(text, size, stdin)) {
+      printf("\nInput closed. Exiting.\n");
+      exit(1);
+    }
+
+    // Discard whatever did not fit
+    if (!strchr(text, '\n')) {
+      int c;
+      while ((c = getchar()) != '\n' && c != EOF)
+        ;
+    }
+    text[strcspn(text, "\r\n")] = '\0';
+
+    if (text[strspn(text, " \t")] == '\0') {
+      printf("This cannot be blank! Please try again.\n");
+    } else if (strchr(text, '|')) {
+      printf("The '|' character is not allowed! Please try again.\n");
+    } else {
+      return;
+    }
+  }
+}
+
 void pressEnterToContinue() {
   printf("\nPress Enter to continue...");
   getchar();
